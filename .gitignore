@@ -1,0 +1,25 @@
+# Скомпилированные бинарники
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+/notifier
+/notifier.exe
+
+# Файлы тестов и покрытия
+*.test
+*.out
+coverage.*
+
+# Переменные окружения с секретами
+.env
+.env.local
+
+# IDE / редакторы
+.idea/
+*.swp
+
+# ОС
+Thumbs.db
+.DS_Store

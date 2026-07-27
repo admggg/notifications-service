@@ -1,0 +1,238 @@
+basePath: /
+definitions:
+  domain.Event:
+    properties:
+      correlation_id:
+        type: string
+      created_at:
+        type: string
+      error_message:
+        type: string
+      event_id:
+        type: string
+      event_type:
+        $ref: '#/definitions/domain.EventType'
+      order_id:
+        type: string
+      payload:
+        type: object
+      retry_count:
+        type: integer
+      status:
+        $ref: '#/definitions/domain.Status'
+      updated_at:
+        type: string
+      user_id:
+        type: string
+    type: object
+  domain.EventType:
+    enum:
+    - created
+    - paid
+    - shipped
+    type: string
+    x-enum-varnames:
+    - EventCreated
+    - EventPaid
+    - EventShipped
+  domain.Status:
+    enum:
+    - pending
+    - sent
+    - failed
+    type: string
+    x-enum-varnames:
+    - StatusPending
+    - StatusSent
+    - StatusFailed
+  handler.errorBody:
+    properties:
+      error:
+        $ref: '#/definitions/handler.errorDetail'
+    type: object
+  handler.errorDetail:
+    properties:
+      code:
+        type: string
+      fields:
+        additionalProperties:
+          type: string
+        type: object
+      message:
+        type: string
+    type: object
+  handler.eventListItem:
+    properties:
+      created_at:
+        type: string
+      event_id:
+        type: string
+      event_type:
+        type: string
+      order_id:
+        type: string
+      status:
+        type: string
+    type: object
+  handler.listResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/handler.eventListItem'
+        type: array
+      limit:
+        type: integer
+      page:
+        type: integer
+    type: object
+  service.CreateEventInput:
+    properties:
+      event_type:
+        enum:
+        - created
+        - paid
+        - shipped
+        type: string
+      order_id:
+        type: string
+      payload:
+        type: object
+      user_id:
+        type: string
+    required:
+    - event_type
+    - order_id
+    - user_id
+    type: object
+host: localhost:8080
+info:
+  contact: {}
+  description: 'Микросервис уведомлений: приём событий заказов, хранение в PostgreSQL
+    и доставка через RabbitMQ.'
+  title: Notification Service API
+  version: "1.0"
+paths:
+  /api/admin/retry-pending:
+    post:
+      description: Ручной триггер публикации pending-событий вне расписания.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: количество опубликованных
+          schema:
+            additionalProperties:
+              type: integer
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handler.errorBody'
+      summary: Принудительно обработать pending-события
+      tags:
+      - admin
+  /api/events:
+    get:
+      description: Возвращает пагинированный список событий с опциональными фильтрами.
+      parameters:
+      - description: ID пользователя
+        in: query
+        name: user_id
+        required: true
+        type: string
+      - description: Фильтр по типу (created|paid|shipped)
+        in: query
+        name: event_type
+        type: string
+      - description: Фильтр по статусу (pending|sent|failed)
+        in: query
+        name: status
+        type: string
+      - description: Номер страницы (по умолчанию 1)
+        in: query
+        name: page
+        type: integer
+      - description: Размер страницы (по умолчанию 20)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/handler.listResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handler.errorBody'
+      summary: Список событий пользователя
+      tags:
+      - events
+    post:
+      consumes:
+      - application/json
+      description: Регистрирует событие со статусом pending и ставит его в очередь
+        на доставку.
+      parameters:
+      - description: Данные события
+        in: body
+        name: input
+        required: true
+        schema:
+          $ref: '#/definitions/service.CreateEventInput'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: event_id и status
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handler.errorBody'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/handler.errorBody'
+      summary: Создать событие заказа
+      tags:
+      - events
+  /api/events/{event_id}:
+    get:
+      description: Возвращает все поля события. 404, если событие не найдено или принадлежит
+        другому пользователю.
+      parameters:
+      - description: ID события
+        in: path
+        name: event_id
+        required: true
+        type: string
+      - description: ID пользователя
+        in: query
+        name: user_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/domain.Event'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/handler.errorBody'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/handler.errorBody'
+      summary: Детали события
+      tags:
+      - events
+swagger: "2.0"
