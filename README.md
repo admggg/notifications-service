@@ -21,12 +21,18 @@
 ## Быстрый старт
 
 ```bash
-# 1. Поднять инфраструктуру (PostgreSQL + RabbitMQ)
+# 1. Подготовить переменные окружения (креды PostgreSQL и RabbitMQ)
+cp .env.example .env
+
+# 2. Поднять инфраструктуру (PostgreSQL + RabbitMQ)
 docker compose up -d
 
-# 2. Запустить сервис
+# 3. Запустить сервис
 go run ./cmd/notifier
 ```
+
+Креды контейнеров вынесены в `.env` (в git не коммитится). Шаблон — `.env.example`;
+Docker Compose автоматически подставляет эти переменные в `docker-compose.yml`.
 
 Сервис слушает `http://localhost:8080`.
 Веб-панель RabbitMQ: `http://localhost:15672` (логин/пароль `guest` / `guest`).
