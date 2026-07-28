@@ -164,6 +164,27 @@ func (s *Service) HandleNotification(ctx context.Context, body []byte) error {
 		return err
 	}
 
+	// Идемпотентность: сообщение могло прийти повторно (например, Ack не дошёл
+	// после того, как БД уже обновилась). Сверяемся с АКТУАЛЬНЫМ статусом в БД —
+	// он источник истины, а не тело сообщения, сериализованное при публикации.
+	current, err := s.repo.GetByID(ctx, e.EventID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			// События нет в БД — обрабатывать нечего, в DLQ отправлять смысла нет.
+			log.Printf("[correlation_id=%s] событие %s не найдено в БД, пропускаем",
+				e.CorrelationID, e.EventID)
+			return nil
+		}
+		return err
+	}
+	if current.Status == domain.StatusSent || current.Status == domain.StatusFailed {
+		// Уже в терминальном статусе — это повторная доставка. Ничего не пересчитываем,
+		// просто подтверждаем (возврат nil → consumer сделает Ack).
+		log.Printf("[correlation_id=%s] событие %s уже обработано (статус %s), пропускаем",
+			e.CorrelationID, e.EventID, current.Status)
+		return nil
+	}
+
 	// Имитация отправки уведомления.
 	time.Sleep(100 * time.Millisecond)
 

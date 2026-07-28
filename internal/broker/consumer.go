@@ -55,11 +55,18 @@ func (c *Consumer) Start(ctx context.Context) error {
 		for d := range deliveries {
 			if err := c.handler.HandleNotification(ctx, d.Body); err != nil {
 				// Ошибка обработки → Nack без возврата в очередь → DLQ.
-				_ = d.Nack(false, false)
-				log.Printf("сообщение отклонено (Nack → DLQ): %v", err)
+				if nackErr := d.Nack(false, false); nackErr != nil {
+					log.Printf("не удалось выполнить Nack (сообщение может прийти повторно): %v; исходная ошибка обработки: %v", nackErr, err)
+				} else {
+					log.Printf("сообщение отклонено (Nack → DLQ): %v", err)
+				}
 			} else {
-				// Успех → подтверждаем.
-				_ = d.Ack(false)
+				// Успех → подтверждаем. Если Ack не дошёл, брокер доставит сообщение
+				// повторно — обработка идемпотентна (см. HandleNotification), поэтому
+				// повтор безопасен, но факт всё равно логируем.
+				if ackErr := d.Ack(false); ackErr != nil {
+					log.Printf("не удалось выполнить Ack (возможна повторная доставка): %v", ackErr)
+				}
 			}
 		}
 	}()
